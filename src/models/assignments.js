@@ -36,6 +36,19 @@ const assignment_schema = mongoose.Schema({
   topic: {
     type: String,
   },
+  courseSlug: {
+    type: String,
+    lowercase: true,
+    trim: true,
+  },
+  courseName: {
+    type: String,
+    trim: true,
+  },
+  moduleName: {
+    type: String,
+    trim: true,
+  },
   pdfUrl: {
     type: String,
     required: [true, "please provide assignment file"],
@@ -45,6 +58,30 @@ const assignment_schema = mongoose.Schema({
     default: false,
   },
   comment: [{ tutor: String, comment: String }],
+  finalFeedback: {
+    type: String,
+  },
+  aiFeedbackDraft: {
+    type: String,
+  },
+  extractedText: {
+    type: String,
+  },
+  aiSignals: {
+    completeness: Number,
+    clarity: Number,
+    repoQuality: Number,
+    demoQuality: Number,
+    rubricConfidence: Number,
+    riskFlags: [String],
+  },
+  rubricScores: [
+    {
+      criterion: String,
+      score: Number,
+      rationale: String,
+    },
+  ],
   date: {
     type: Date,
     default: Date.now,

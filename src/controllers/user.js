@@ -14,8 +14,7 @@ exports.signUpUser = async (req, res, next) => {
     const newUser = await userModel.create({ email, password, role });
 
     //create token
-    cookieResponse(newUser, 200, res);
-    next();
+    return cookieResponse(newUser, 200, res);
   } catch (error) {
     res.status(404).json({ message: "error in create", error });
   }
@@ -40,8 +39,7 @@ exports.loginUser = async (req, res, next) => {
     }
 
     //create token
-    cookieResponse(user, 200, res);
-    next();
+    return cookieResponse(user, 200, res);
   } catch (error) {
     res.status(404).json({ message: "error in login", error });
   }
@@ -50,13 +48,15 @@ exports.loginUser = async (req, res, next) => {
 //send cookie response
 const cookieResponse = (user, statusCode, res) => {
   const token = user.getJsonWebToken();
+  const isProduction = process.env.NODE_ENV === "production";
 
   const options = {
     expires: new Date(
       Date.now() + process.env.JWT_COOKIE_EXPIRE * 24 * 60 * 60 * 1000
     ),
-    secure: true,
+    secure: isProduction,
     httpOnly: true,
+    sameSite: isProduction ? "none" : "lax",
   };
 
   let userData = {
@@ -79,15 +79,15 @@ const cookieResponse = (user, statusCode, res) => {
 //route  api/v1/user
 //secure false
 exports.signOutUser = async (req, res, next) => {
-  res
+  const isProduction = process.env.NODE_ENV === "production";
+  return res
     .cookie("token", "", {
       expires: new Date(
         Date.now() + process.env.JWT_COOKIE_EXPIRE * 24 * 60 * 60 * 1000
       ),
-      secure: true,
+      secure: isProduction,
       httpOnly: true,
+      sameSite: isProduction ? "none" : "lax",
     })
     .json({ message: "Signed out" });
-  console.log(req.cookies, "bjhgfhfd");
-  next();
 };

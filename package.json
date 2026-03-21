@@ -18,6 +18,8 @@
   },
   "scripts": {
     "dev": "nodemon index",
-    "start": "node index"
+    "start": "node index",
+    "seed": "node seeder",
+    "seed:destroy": "node seeder -d"
   }
 }

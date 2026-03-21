@@ -1,56 +1,92 @@
-const mongoose = require("mongoose");
 const resourceModel = require("../models/learning_resources");
+const courseModel = require("../models/courses");
 const errorResponse = require("../utils/errorResponse");
-const resourcesModel = require("../models/learning_resources");
+const studentModel = require("../models/students");
+const {
+  normalizeCourseSlug,
+  mapCourseModules,
+  ensureSampleCoursesSeeded,
+} = require("../utils/course_catalog");
 
-//desc   create new resource
-//route  api/v1/resource
-//secure true
-exports.create_resource = async (req, res, next) => {
-  //onsole.log(req);
-  const { module, week, title } = req.body;
-  const duplicate_resource = await resourceModel.find({ week });
+const getCourseContext = async (body) => {
+  const courseSlug = normalizeCourseSlug(
+    body.courseSlug || body.topicSlug || body.courseName || body.topicName || body.module
+  );
+  const course =
+    (body.courseId && (await courseModel.findById(body.courseId))) ||
+    (courseSlug && (await courseModel.findOne({ slug: courseSlug }))) ||
+    null;
 
-  //   if (duplicate_resource) {
-  //     return next(new errorResponse(`resource with week ${week} found`, 500));
-  //   }
-
-  const resource = await resourceModel.create(req.body);
-  resource.save();
-  console.log(resource);
-  res.send({
-    message: "Successful",
-    resource,
-  });
+  return {
+    course,
+    courseSlug: course?.slug || courseSlug || normalizeCourseSlug(body.module),
+    courseName: course?.name || body.courseName || body.topicName || body.module,
+    courseDescription:
+      course?.description || body.topicDescription || body.resource_text || "",
+    accentColor: course?.accentColor || body.accentColor || "#2563eb",
+  };
 };
 
-//desc   update resource
-//route  api/v1/resource
-//secure true
+exports.create_resource = async (req, res, next) => {
+  try {
+    const context = await getCourseContext(req.body);
+    const payload = {
+      ...req.body,
+      courseId: req.body.courseId || context.course?._id,
+      courseSlug: context.courseSlug,
+      courseName: context.courseName,
+      topicSlug: context.courseSlug,
+      topicName: context.courseName,
+      topicDescription: context.courseDescription,
+      accentColor: context.accentColor,
+    };
+
+    const resource = await resourceModel.create(payload);
+    res.status(201).send({
+      message: "Successful",
+      resource,
+    });
+  } catch (error) {
+    return next(new errorResponse("could not create resource", 400));
+  }
+};
+
 exports.update_resource = async (req, res, next) => {
   const { id } = req.params;
-  const { module, week, resourceLink, stack } = req.body;
 
   try {
     const verify = await resourceModel.findById(id);
     if (!verify) {
       return next(new errorResponse(`resource of ${id} not  found`, 400));
     }
-    const resource = await resourcesModel.findByIdAndUpdate(id, {
-      module,
-      week,
-      resourceLink,
-      stack,
-    });
+
+    const context = await getCourseContext(req.body);
+    const resource = await resourceModel.findByIdAndUpdate(
+      id,
+      {
+        title: req.body.title,
+        module: req.body.module,
+        week: req.body.week,
+        resourceLink: req.body.resourceLink,
+        stack: req.body.stack,
+        resource_text: req.body.resource_text,
+        courseId: req.body.courseId || context.course?._id,
+        courseSlug: context.courseSlug,
+        courseName: context.courseName,
+        topicSlug: context.courseSlug,
+        topicName: context.courseName,
+        topicDescription: context.courseDescription,
+        accentColor: context.accentColor,
+      },
+      { new: true }
+    );
+
     res.send({ message: "resource updated", resource });
   } catch (error) {
     return next(new errorResponse(`resource of id:${id} not  found`, 400));
   }
 };
 
-//desc   delete resource
-//route  api/v1/resource
-//secure true
 exports.delete_resource = async (req, res, next) => {
   const { id } = req.params;
 
@@ -59,71 +95,50 @@ exports.delete_resource = async (req, res, next) => {
     if (!verify) {
       return next(new errorResponse(`resource of ${id} not  found`, 400));
     }
-    const resource = await resourcesModel.findByIdAndDelete(id);
+    const resource = await resourceModel.findByIdAndDelete(id);
     res.send({ message: "resource updated", resource });
   } catch (error) {
     return next(new errorResponse(`resource of id:${id} not  found`, 400));
   }
 };
 
-//desc   get all resource
-//route  api/v1/resource
-//secure true
 exports.get_all_resource = async (req, res, next) => {
-  let Html = [];
-  let Css = [];
-  let Responsive = [];
   try {
-    const resource = await resourcesModel.find();
+    await ensureSampleCoursesSeeded();
 
-    for (let item of resource) {
-      if (item.module == "HTML") {
-        Html.push(item);
+    const courses = await courseModel.find().sort({ name: 1 });
+    const resources = await resourceModel.find().sort({ week: 1, title: 1 });
+    const groupedCourses = resources.reduce((acc, resource) => {
+      const slug = resource.courseSlug || resource.topicSlug;
+      if (!slug) {
+        return acc;
       }
-      if (item.module == "Css") {
-        Css.push(item);
+      if (!acc[slug]) {
+        acc[slug] = [];
       }
-      if (item.module == "Bootstrap") {
-        Responsive.push(item);
-      }
+      acc[slug].push(resource);
+      return acc;
+    }, {});
+
+    const coursesPayload = courses.map((course) =>
+      mapCourseModules(course, groupedCourses[course.slug] || [])
+    );
+
+    let subscriptions = [];
+    if (req.user && req.user.role === "student") {
+      const student = await studentModel.findOne({ user: req.user._id });
+      subscriptions = student?.courses || [];
     }
-
-    let html = sort(Html);
-    let css = sort(Css);
-    let responsive = sort(Responsive);
 
     res.send({
       message: "get all resource",
-      resource: { html, css, responsive },
+      resource: {
+        topics: coursesPayload,
+        courses: coursesPayload,
+        subscriptions,
+      },
     });
   } catch (error) {
     return next(new errorResponse(`resource of  not  found`, 400));
   }
-};
-
-const sort = (course) => {
-  let one = [];
-  let two = [];
-  let three = [];
-  let four = [];
-  let five = [];
-  let six = [];
-  for (let item of course) {
-    if (item.week == 1) {
-      one.push(item);
-    }
-    if (item.week == 2) {
-      two.push(item);
-    }
-    if (item.week == 3) {
-      three.push(item);
-    }
-    if (item.week == 4) {
-      four.push(item);
-    }
-    if (item.week == 5) {
-      five.push(item);
-    }
-  }
-  return { one, two, three, four, five, six };
 };

@@ -13,6 +13,8 @@ const assignmentRoutes = require("./src/routes/assignment_routes");
 const resourceRoutes = require("./src/routes/resources");
 const authRoutes = require("./src/routes/auth");
 const tutorRoutes = require("./src/routes/tutor_routes");
+const aiRoutes = require("./src/routes/ai_routes");
+const courseRoutes = require("./src/routes/courses");
 
 // dotenv config
 env.config({ path: "./src/config/.env" });
@@ -44,8 +46,8 @@ app.use((req, res, next) => {
 });
 app.use(
   cors({
-    allowCredentials: true,
-    origin: "http://localhost:3000",
+    credentials: true,
+    origin: process.env.CLIENT_URL || "http://localhost:3000",
   })
 );
 //app.use(express.urlencoded({ extended: true }));
@@ -63,6 +65,8 @@ app.use("/api/v1/assignments", assignmentRoutes);
 app.use("/api/v1/resources", resourceRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/tutor", tutorRoutes);
+app.use("/api/v1/ai", aiRoutes);
+app.use("/api/v1/courses", courseRoutes);
 app.use("/*", (req, res) => {
   res.send({ error: "route does not exist" });
 });

@@ -5,6 +5,9 @@ const {
   uploadFiles,
   getStudent,
   updateStudent,
+  subscribeTopic,
+  unsubscribeTopic,
+  getStudentHistory,
 } = require("../controllers/students");
 const { protect, authorize, active } = require("../middleware/auth");
 const students = require("../models/students");
@@ -18,6 +21,13 @@ router
   .get(protect, active, authorize("tutor"), allStudents);
 
 router.route("/profile/:studentId").put(protect, active, uploadFiles);
+router
+  .route("/subscriptions")
+  .post(protect, authorize("student"), active, subscribeTopic)
+  .delete(protect, authorize("student"), active, unsubscribeTopic);
+router
+  .route("/:id/history")
+  .get(protect, authorize("tutor", "student"), active, getStudentHistory);
 router
   .route("/:id")
   .get(protect, authorize("tutor", "student"), active, getStudent)

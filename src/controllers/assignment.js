@@ -190,7 +190,29 @@ exports.get_unapproved_assignments = async (req, res, next) => {
 //secure false
 exports.update_assignment = async (req, res, next) => {
   const { id } = req.params;
-  // console.log(req);
-  const update = await model.findByIdAndUpdate(id, req.body);
+  const existing = await model.findById(id);
+
+  if (!existing) {
+    return next(new errorResponse(`assignment not found with id ${id}`, 404));
+  }
+
+  const payload = { ...req.body };
+
+  if (payload.feedback) {
+    payload.finalFeedback = payload.feedback;
+    payload.comment = [
+      ...(existing.comment || []),
+      {
+        tutor: req.user ? req.user._id.toString() : "system",
+        comment: payload.feedback,
+      },
+    ];
+    delete payload.feedback;
+  }
+
+  const update = await model.findByIdAndUpdate(id, payload, {
+    new: true,
+    runValidators: true,
+  });
   res.status(200).json({ message: "update assignment", update });
 };
