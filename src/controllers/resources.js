@@ -30,15 +30,19 @@ const getCourseContext = async (body) => {
 exports.create_resource = async (req, res, next) => {
   try {
     const context = await getCourseContext(req.body);
+    if (context.course && String(context.course.createdBy) !== String(req.user._id)) {
+      return next(new errorResponse("you can only add resources to your own courses", 403));
+    }
     const payload = {
       ...req.body,
-      courseId: req.body.courseId || context.course?._id,
+      courseId: context.course?._id,
       courseSlug: context.courseSlug,
       courseName: context.courseName,
       topicSlug: context.courseSlug,
       topicName: context.courseName,
       topicDescription: context.courseDescription,
       accentColor: context.accentColor,
+      createdBy: req.user._id,
     };
 
     const resource = await resourceModel.create(payload);
@@ -55,14 +59,21 @@ exports.update_resource = async (req, res, next) => {
   const { id } = req.params;
 
   try {
-    const verify = await resourceModel.findById(id);
+    const verify = await resourceModel.findOne({ _id: id, createdBy: req.user._id });
     if (!verify) {
-      return next(new errorResponse(`resource of ${id} not  found`, 400));
+      return next(new errorResponse("resource not found or not owned by this tutor", 404));
     }
 
-    const context = await getCourseContext(req.body);
-    const resource = await resourceModel.findByIdAndUpdate(
-      id,
+    const context = await getCourseContext({
+      ...verify.toObject(),
+      ...req.body,
+      courseId: req.body.courseId || verify.courseId,
+    });
+    if (context.course && String(context.course.createdBy) !== String(req.user._id)) {
+      return next(new errorResponse("you can only move resources to your own courses", 403));
+    }
+    const resource = await resourceModel.findOneAndUpdate(
+      { _id: id, createdBy: req.user._id },
       {
         title: req.body.title,
         module: req.body.module,
@@ -70,7 +81,9 @@ exports.update_resource = async (req, res, next) => {
         resourceLink: req.body.resourceLink,
         stack: req.body.stack,
         resource_text: req.body.resource_text,
-        courseId: req.body.courseId || context.course?._id,
+        resourceType: req.body.resourceType,
+        published: req.body.published,
+        courseId: context.course?._id,
         courseSlug: context.courseSlug,
         courseName: context.courseName,
         topicSlug: context.courseSlug,
@@ -91,11 +104,11 @@ exports.delete_resource = async (req, res, next) => {
   const { id } = req.params;
 
   try {
-    const verify = await resourceModel.findById(id);
+    const verify = await resourceModel.findOne({ _id: id, createdBy: req.user._id });
     if (!verify) {
-      return next(new errorResponse(`resource of ${id} not  found`, 400));
+      return next(new errorResponse("resource not found or not owned by this tutor", 404));
     }
-    const resource = await resourceModel.findByIdAndDelete(id);
+    const resource = await resourceModel.findOneAndDelete({ _id: id, createdBy: req.user._id });
     res.send({ message: "resource updated", resource });
   } catch (error) {
     return next(new errorResponse(`resource of id:${id} not  found`, 400));
@@ -106,8 +119,20 @@ exports.get_all_resource = async (req, res, next) => {
   try {
     await ensureSampleCoursesSeeded();
 
-    const courses = await courseModel.find().sort({ name: 1 });
-    const resources = await resourceModel.find().sort({ week: 1, title: 1 });
+    const courseFilter = req.user.role === "tutor"
+      ? { createdBy: req.user._id }
+      : { $or: [{ published: true }, { published: { $exists: false } }] };
+    const courses = await courseModel.find(courseFilter).sort({ name: 1 });
+    const visibleSlugs = courses.map((course) => course.slug);
+    const courseResourceScope = { $or: [
+      { courseId: { $in: courses.map((course) => course._id) } },
+      { courseSlug: { $in: visibleSlugs } },
+    ] };
+    const resources = await resourceModel.find({
+      $and: [courseResourceScope, ...(req.user.role === "tutor"
+        ? []
+        : [{ $or: [{ published: true }, { published: { $exists: false } }] }])],
+    }).sort({ week: 1, title: 1 });
     const groupedCourses = resources.reduce((acc, resource) => {
       const slug = resource.courseSlug || resource.topicSlug;
       if (!slug) {

@@ -8,12 +8,20 @@ const aiSessionSchema = new mongoose.Schema({
   },
   scope: {
     type: String,
-    enum: ["assignment_feedback", "submission_precheck", "resource_qa"],
+    enum: ["assignment_feedback", "submission_precheck", "resource_qa", "assignment_coaching"],
     required: true,
   },
   assignment: {
     type: mongoose.Schema.ObjectId,
     ref: "assignments",
+  },
+  course: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "courses",
+  },
+  module: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "resources",
   },
   prompt: {
     type: String,
@@ -24,10 +32,6 @@ const aiSessionSchema = new mongoose.Schema({
   metadata: {
     type: mongoose.Schema.Types.Mixed,
   },
-  createdAt: {
-    type: Date,
-    default: Date.now,
-  },
-});
+}, { timestamps: true });
 
 module.exports = mongoose.model("ai_sessions", aiSessionSchema);

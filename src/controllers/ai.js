@@ -1,5 +1,3 @@
-const assignmentModel = require("../models/assignments");
-const resourcesModel = require("../models/learning_resources");
 const aiSessionModel = require("../models/ai_sessions");
 const errorResponse = require("../utils/errorResponse");
 const {
@@ -8,10 +6,11 @@ const {
   answerResourceQuestion,
   answerAssignmentQuestion,
 } = require("../services/ai/provider");
+const { getResourcesForUser, getTutorAssignment } = require("../utils/tutor_ownership");
 
 exports.createFeedbackDraft = async (req, res, next) => {
   try {
-    const assignment = await assignmentModel.findById(req.params.id);
+    const assignment = await getTutorAssignment(req.params.id, req.user._id);
 
     if (!assignment) {
       return next(new errorResponse("assignment not found", 404));
@@ -70,7 +69,7 @@ exports.precheckAssignment = async (req, res, next) => {
 exports.askResources = async (req, res, next) => {
   try {
     const { question } = req.body;
-    const resources = await resourcesModel.find();
+    const resources = await getResourcesForUser(req.user);
     const response = await answerResourceQuestion({ question, resources });
 
     await aiSessionModel.create({
@@ -95,7 +94,7 @@ exports.askResources = async (req, res, next) => {
 exports.coachAssignment = async (req, res, next) => {
   try {
     const { question, topic, week } = req.body;
-    const resources = await resourcesModel.find();
+    const resources = await getResourcesForUser(req.user);
     const response = await answerAssignmentQuestion({
       question,
       topic,

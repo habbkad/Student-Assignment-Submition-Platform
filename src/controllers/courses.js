@@ -21,8 +21,20 @@ exports.get_all_courses = async (req, res, next) => {
   try {
     await ensureSampleCoursesSeeded();
 
-    const courses = await courseModel.find().sort({ name: 1 });
-    const resources = await resourceModel.find().sort({ week: 1, title: 1 });
+    const courseFilter = req.user.role === "tutor"
+      ? { createdBy: req.user._id }
+      : { $or: [{ published: true }, { published: { $exists: false } }] };
+    const courses = await courseModel.find(courseFilter).sort({ name: 1 });
+    const visibleSlugs = courses.map((course) => course.slug);
+    const courseResourceScope = { $or: [
+      { courseId: { $in: courses.map((course) => course._id) } },
+      { courseSlug: { $in: visibleSlugs } },
+    ] };
+    const resources = await resourceModel.find({
+      $and: [courseResourceScope, ...(req.user.role === "tutor"
+        ? []
+        : [{ $or: [{ published: true }, { published: { $exists: false } }] }])],
+    }).sort({ week: 1, title: 1 });
     const modulesByCourseSlug = resources.reduce((acc, resource) => {
       const slug = resource.courseSlug || resource.topicSlug;
       if (!slug) {
@@ -69,7 +81,10 @@ exports.create_course = async (req, res, next) => {
       stack: req.body.stack || "Frontend",
       level: req.body.level || "Beginner",
       accentColor: req.body.accentColor || "#2563eb",
+      learningOutcomes: req.body.learningOutcomes || [],
+      tags: req.body.tags || [],
       published: req.body.published !== false,
+      createdBy: req.user._id,
     });
 
     res.status(201).json({
@@ -86,6 +101,9 @@ exports.create_course_module = async (req, res, next) => {
     const course = await courseModel.findById(req.params.courseId);
     if (!course) {
       return next(new errorResponse("course not found", 404));
+    }
+    if (String(course.createdBy) !== String(req.user._id)) {
+      return next(new errorResponse("you can only add modules to your own courses", 403));
     }
 
     const { module, title, week, resourceLink, resource_text, stack } = req.body;
@@ -107,6 +125,9 @@ exports.create_course_module = async (req, res, next) => {
       resource_text: resource_text || "",
       week,
       stack: stack || course.stack || "Frontend",
+      resourceType: req.body.resourceType || "video",
+      published: req.body.published !== false,
+      createdBy: req.user._id,
     });
 
     res.status(201).json({

@@ -41,6 +41,12 @@ const resourceSchema = new Schema({
   resourceLink: {
     type: String,
     required: true,
+    trim: true,
+  },
+  resourceType: {
+    type: String,
+    enum: ["video", "article", "document", "link"],
+    default: "video",
   },
   resource_text: {
     type: String,
@@ -59,12 +65,22 @@ const resourceSchema = new Schema({
   },
   locked: {
     type: Boolean,
+    default: false,
+  },
+  published: {
+    type: Boolean,
+    default: true,
+    index: true,
+  },
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "users",
   },
   time: {
     type: Date,
-    default: Date.now(),
+    default: Date.now,
   },
-});
+}, { timestamps: true });
 
 const resourcesModel = mongoose.model("resources", resourceSchema);
 

@@ -1,17 +1,61 @@
 const userModel = require("../models/user");
+const tutorModel = require("../models/tutors");
 const errorResponse = require("../utils/errorResponse");
 //desc   signUp new user
 //route  api/v1/user
 //secure false
 exports.signUpUser = async (req, res, next) => {
-  const { email, password, role } = req.body;
+  const { email, password, role, firstName, lastName, staffId, phone } = req.body;
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const parsedStaffId = Number(staffId);
+
+  if (!normalizedEmail || !password) {
+    return next(new errorResponse("email and password are required", 400));
+  }
+  if (role && !["student", "tutor"].includes(role)) {
+    return next(new errorResponse("role must be student or tutor", 400));
+  }
+
+  if (
+    role === "tutor" &&
+    (!firstName?.trim() || !lastName?.trim() || !Number.isSafeInteger(parsedStaffId) || parsedStaffId <= 0)
+  ) {
+    return next(
+      new errorResponse("firstName, lastName, and staffId are required for tutor signup", 400)
+    );
+  }
+
   try {
-    const user = await userModel.findOne({ email });
+    const user = await userModel.findOne({ email: normalizedEmail });
 
     if (user) {
       return next(new errorResponse("Provide valid credentials", 401));
     }
-    const newUser = await userModel.create({ email, password, role });
+
+    if (role === "tutor") {
+      const existingTutor = await tutorModel.findOne({ staffId: parsedStaffId });
+      if (existingTutor) {
+        return next(new errorResponse(`Staff ID ${parsedStaffId} already exists`, 409));
+      }
+    }
+
+    const newUser = await userModel.create({ email: normalizedEmail, password, role });
+
+    if (role === "tutor") {
+      try {
+        await tutorModel.create({
+          user: newUser._id,
+          email: newUser.email,
+          firstName,
+          lastName,
+          staffId: parsedStaffId,
+          phone,
+        });
+      } catch (error) {
+        await userModel.findByIdAndDelete(newUser._id);
+        throw error;
+      }
+    }
 
     //create token
     return cookieResponse(newUser, 200, res);
@@ -23,7 +67,11 @@ exports.signUpUser = async (req, res, next) => {
 //route  api/v1/user
 //secure false
 exports.loginUser = async (req, res, next) => {
-  const { email, password } = req.body;
+  const { password, role } = req.body;
+  const email = String(req.body.email || "").trim().toLowerCase();
+  if (!email || !password) {
+    return next(new errorResponse("email and password are required", 400));
+  }
   try {
     const user = await userModel.findOne({ email }).select("+password");
 
@@ -36,6 +84,10 @@ exports.loginUser = async (req, res, next) => {
 
     if (!isUser) {
       return next(new errorResponse("Provide valid credentials", 401));
+    }
+
+    if (role && user.role !== role) {
+      return next(new errorResponse(`This account is registered as a ${user.role}. Choose ${user.role} login.`, 403));
     }
 
     //create token

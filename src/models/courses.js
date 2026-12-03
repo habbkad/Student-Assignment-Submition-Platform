@@ -32,15 +32,24 @@ const courseSchema = new mongoose.Schema({
   accentColor: {
     type: String,
     default: "#2563eb",
+    trim: true,
+  },
+  learningOutcomes: {
+    type: [{ type: String, trim: true }],
+    default: [],
+  },
+  tags: {
+    type: [{ type: String, lowercase: true, trim: true }],
+    default: [],
   },
   published: {
     type: Boolean,
     default: true,
   },
-  createdAt: {
-    type: Date,
-    default: Date.now,
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "users",
   },
-});
+}, { timestamps: true });
 
 module.exports = mongoose.model("courses", courseSchema);

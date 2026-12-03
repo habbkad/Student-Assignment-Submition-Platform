@@ -6,6 +6,7 @@ const userSchema = mongoose.Schema({
   email: {
     type: String,
     required: [true, "Please provide an email"],
+    lowercase: true,
     trim: true,
     unique: true,
     match: [
@@ -29,14 +30,11 @@ const userSchema = mongoose.Schema({
   },
   resetPasswordToken: String,
   resetPasswordExpire: Date,
-  createdAt: {
-    type: Date,
-    default: Date.now,
-  },
-});
+}, { timestamps: true });
 
 // Encrypt password using bcrypt
 userSchema.pre("save", async function (next) {
+  if (!this.isModified("password")) return next();
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
 });

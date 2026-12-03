@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const Tutor_Schema = mongoose.Schema({
+const Tutor_Schema = new mongoose.Schema({
   firstName: {
     type: String,
     required: [true, "please add a first-name"],
@@ -19,7 +19,7 @@ const Tutor_Schema = mongoose.Schema({
 
   phone: {
     type: String,
-    length: [20, "phone number cannot excess more than 20"],
+    maxlength: [20, "phone number cannot exceed 20 characters"],
   },
   email: {
     type: String,
@@ -37,6 +37,6 @@ const Tutor_Schema = mongoose.Schema({
   profileUrl: {
     type: String,
   },
-});
+}, { timestamps: true });
 
 module.exports = mongoose.model("tutors", Tutor_Schema);

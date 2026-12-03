@@ -2,6 +2,9 @@ const userModel = require("../models/user");
 const studentModel = require("../models/students");
 const tutorModel = require("../models/tutors");
 const assignmentModel = require("../models/assignments");
+const assignmentTemplateModel = require("../models/assignment_templates");
+const resourceModel = require("../models/learning_resources");
+const courseModel = require("../models/courses");
 const { ensureSampleCoursesSeeded } = require("./course_catalog");
 
 const seedStudentAccount = async () => {
@@ -115,8 +118,76 @@ const seedTutorAccount = async () => {
   }
 };
 
+const templateByModule = (module) => {
+  const normalized = `${module.module} ${module.title}`.toLowerCase();
+  if (normalized.includes("javascript")) {
+    return {
+      title: "Create an interactive UI component flow",
+      topic: "JavaScript",
+      brief: "Build an interface with meaningful interactions, clear event handling, and maintainable state updates.",
+      deliverables: ["Interactive component behavior", "Readable JavaScript structure", "Demo showing the full user flow"],
+    };
+  }
+  if (normalized.includes("bootstrap") || normalized.includes("responsive")) {
+    return {
+      title: "Ship a responsive product page",
+      topic: "Responsive (Bootstrap)",
+      brief: "Design a responsive product or service page that adapts cleanly across mobile, tablet, and desktop breakpoints.",
+      deliverables: ["Bootstrap-based responsive layout", "Mobile-first navigation treatment", "Live demo covering multiple breakpoints"],
+    };
+  }
+  if (normalized.includes("css")) {
+    return {
+      title: "Recreate a modern responsive section with Flexbox and Grid",
+      topic: "Html & Css",
+      brief: "Use CSS layout systems to build a polished marketing section with strong spacing, alignment, and responsive behavior.",
+      deliverables: ["Flexbox and Grid layout usage", "Responsive spacing system", "Consistent typography and card rhythm"],
+    };
+  }
+  return {
+    title: "Build a semantic landing page",
+    topic: "Html & Css",
+    brief: "Create a structured landing page using semantic HTML, consistent spacing, and accessible heading hierarchy.",
+    deliverables: ["Semantic HTML structure", "Clean section hierarchy", "Accessible navigation and footer"],
+  };
+};
+
+const seedAssignmentTemplates = async () => {
+  const modules = await resourceModel.find();
+  for (const module of modules) {
+    const course = module.courseId
+      ? await courseModel.findById(module.courseId).select("name createdBy")
+      : await courseModel.findOne({ slug: module.courseSlug }).select("name createdBy");
+    if (!course) continue;
+    if (!module.courseId) {
+      module.courseId = course._id;
+    }
+    if (course.createdBy && !module.createdBy) module.createdBy = course.createdBy;
+    if (module.isModified()) await module.save();
+
+    const existing = await assignmentTemplateModel.findOne({ module: module._id });
+    if (existing) {
+      if (course.createdBy && !existing.createdBy) {
+        existing.createdBy = course.createdBy;
+        await existing.save();
+      }
+      continue;
+    }
+    // Sample course prompts are platform-owned. Tutor-owned courses manage their own templates.
+    if (course.createdBy) continue;
+    await assignmentTemplateModel.create({
+      course: course._id,
+      module: module._id,
+      ...templateByModule(module),
+      week: String(module.week),
+      isPublished: true,
+    });
+  }
+};
+
 const ensureDemoDataSeeded = async () => {
   await ensureSampleCoursesSeeded();
+  await seedAssignmentTemplates();
   await seedStudentAccount();
   await seedTutorAccount();
 };

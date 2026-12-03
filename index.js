@@ -15,12 +15,10 @@ const authRoutes = require("./src/routes/auth");
 const tutorRoutes = require("./src/routes/tutor_routes");
 const aiRoutes = require("./src/routes/ai_routes");
 const courseRoutes = require("./src/routes/courses");
+const assignmentTemplateRoutes = require("./src/routes/assignment_templates");
 
 // dotenv config
 env.config({ path: "./src/config/.env" });
-
-//connect to data base
-connect();
 
 //create ainstance of express
 const app = express();
@@ -30,24 +28,25 @@ app.use(express.json());
 //cookie parser
 app.use(cookieParser());
 
-//cors
+// Allow the configured frontend origin and both common local development hosts.
+const allowedOrigins = new Set(
+  [
+    process.env.CLIENT_URL,
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+  ].filter(Boolean)
+);
 
-app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Credentials", "true");
-  res.header("Access-Control-Max-Age", "1800");
-  res.header("Access-Control-Allow-Headers", "content-type");
-  res.header(
-    "Access-Control-Allow-Methods",
-    "PUT, POST, GET, DELETE, PATCH, OPTIONS"
-  );
-  next();
-});
 app.use(
   cors({
     credentials: true,
-    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Origin is not allowed by CORS"));
+    },
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 //app.use(express.urlencoded({ extended: true }));
@@ -67,6 +66,7 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/tutor", tutorRoutes);
 app.use("/api/v1/ai", aiRoutes);
 app.use("/api/v1/courses", courseRoutes);
+app.use("/api/v1/assignment-templates", assignmentTemplateRoutes);
 app.use("/*", (req, res) => {
   res.send({ error: "route does not exist" });
 });
@@ -75,12 +75,20 @@ app.use(error);
 
 const PORT = process.env.PORT || 5002;
 
-const server = app.listen(PORT, () => {
-  console.log("server started");
-});
+const startServer = async () => {
+  try {
+    await connect();
+    const server = app.listen(PORT, () => {
+      console.log(`server started on port ${PORT}`);
+    });
+    server.on("error", (error) => {
+      console.error(`Server failed to start: ${error.message}`);
+      process.exit(1);
+    });
+  } catch (error) {
+    console.error(`Database connection failed: ${error.message}`);
+    process.exit(1);
+  }
+};
 
-// Handle unhandled promise rejections
-process.on("unhandledRejection", (error, promise) => {
-  console.log(`Error: ${error.message}`);
-  server.close(() => process.exit(1));
-});
+startServer();

@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-const Student_schema = mongoose.Schema({
+const Student_schema = new mongoose.Schema({
   firstName: {
     type: String,
     required: [true, "please add a first-name"],
@@ -18,11 +18,11 @@ const Student_schema = mongoose.Schema({
   },
   gen: {
     type: Number,
-    require: [true, "Please provide your index number"],
+    required: [true, "Please provide your generation"],
   },
   phone: {
     type: String,
-    length: [20, "phone number cannot excess more than 20"],
+    maxlength: [20, "phone number cannot exceed 20 characters"],
   },
   dayOfBirth: Date,
   gender: {
@@ -35,6 +35,12 @@ const Student_schema = mongoose.Schema({
       "please provide a valid email. ",
     ],
   },
+  guardianEmail: {
+    type: String,
+    lowercase: true,
+    trim: true,
+    match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$/, "please provide a valid email"],
+  },
   email: {
     type: String,
     required: [true, "Please provide an email"],
@@ -43,8 +49,8 @@ const Student_schema = mongoose.Schema({
       "please provide a valid email. ",
     ],
   },
-  assignments: [{ type: mongoose.ObjectId }],
-  courses: [{ type: String }],
+  assignments: [{ type: mongoose.Schema.Types.ObjectId, ref: "assignments" }],
+  courses: [{ type: String, lowercase: true, trim: true }],
   user: {
     type: mongoose.Schema.ObjectId,
     ref: "users",
@@ -53,11 +59,13 @@ const Student_schema = mongoose.Schema({
   profileUrl: {
     type: String,
   },
+  date: { type: Date, default: Date.now },
+}, { timestamps: true });
 
-  date: {
-    type: Date,
-    default: Date.now,
-  },
+Student_schema.pre("validate", function (next) {
+  this.guardianEmail = this.guardianEmail || this.gardianEmail;
+  this.gardianEmail = this.gardianEmail || this.guardianEmail;
+  next();
 });
 
 module.exports = mongoose.model("students", Student_schema);
